@@ -1,0 +1,407 @@
+---
+title: "El sustituto de Argus en la fórmula del diésel"
+subtitle: "Metodología reproducible de Con Chuwis: la EIA Golfo ajustada por una base medida con las cifras del Gobierno"
+lang: es
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+    number-sections: true
+    fig-width: 8
+    fig-height: 4.2
+    df-print: kable
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: preparar
+knitr::opts_knit$set(root.dir = normalizePath(".."))
+knitr::opts_chunk$set(dev = "ragg_png", dpi = 144)
+invisible(Sys.setlocale("LC_TIME", "es_ES.UTF-8"))   # meses en español en los ejes
+```
+
+```{r}
+#| label: calcular
+for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f, encoding = "UTF-8")
+library(ggplot2)
+hoy <- as.Date(Sys.getenv("SUSTITUTO_HOY", format(Sys.time(), tz = "America/La_Paz")))
+res <- calcular("datos/crudo", hoy)
+b <- res$base
+k <- res$k
+g <- res$g
+vb <- variantes_base(res$eia$golfo, g)
+ref <- leer_referencia()
+cr <- crudos_como_referencia()
+cc <- concordancia(res$filas, ref)
+num <- function(x, d = 4) formatC(x, format = "f", digits = d, decimal.mark = ",", big.mark = ".")
+pct <- function(x, d = 1) paste0(num(100 * x, d), " %")
+fecha <- function(d) {
+  meses <- c("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+  paste0(as.integer(format(d, "%d")), "-", meses[as.integer(format(d, "%m"))], "-", format(d, "%Y"))
+}
+pal <- c("#8c1d2f", "#e3b23c", "#6b4c8c", "#4f6b26", "#8a5a2b", "#3b3350", "#c04e55", "#6e6b68")
+tinta <- "#171717"
+suave <- "#6e6b68"
+theme_set(theme_minimal(base_size = 11) + theme(
+  text = element_text(colour = tinta),
+  plot.title = element_text(face = "bold", size = 16.5, margin = margin(b = 4)),
+  plot.caption = element_text(size = 8.25, colour = suave, hjust = 0, margin = margin(t = 10)),
+  plot.title.position = "plot", plot.caption.position = "plot", plot.margin = margin(12, 14, 10, 12),
+  axis.text = element_text(colour = suave), axis.title = element_text(colour = suave),
+  panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
+  panel.grid.major.y = element_line(colour = "#e8e8e8", linewidth = 0.3),
+  plot.background = element_rect(fill = "white", colour = NA),
+  legend.position = "top", legend.justification = "left"))
+eje_fecha <- scale_x_date(date_labels = "%d-%b", expand = expansion(mult = 0.01))
+eje_y <- function(d = 1) scale_y_continuous(labels = function(x) formatC(x, format = "f", digits = d, decimal.mark = ","))
+m_bs <- res$m_bs
+c_pub <- res$c_pub
+# Precio que da la fórmula en un cálculo con una serie (USD/L), n cotizaciones y un modo de TC (sin banda).
+precio_en <- function(serie, calc, n, modo) {
+  p <- promedio_ultimas(serie, calc - 1, n)
+  precio_final(redondear(p$promedio, 4), c_pub, tc_modo(modo, res$tco, calc, p$fechas), m_bs)
+}
+golfo_l <- data.frame(fecha = res$eia$golfo$fecha, valor = res$eia$golfo$valor / GALON_L)
+con_k <- function(kk) data.frame(fecha = golfo_l$fecha, valor = golfo_l$valor * kk)
+nyh_l <- data.frame(fecha = res$eia$nyh$fecha, valor = res$eia$nyh$valor / GALON_L)
+ultimo <- max(res$filas$fecha)
+fila_hoy <- res$filas[res$filas$fecha == ultimo, ]
+dprecio_dk <- fila_hoy$prom7_usd_l / k * fila_hoy$tc_7dias / (1 - IVA)   # Bs/L por unidad de k (sin redondeo)
+```
+
+**En corto.** La fórmula del diésel (DS 5716) parte del precio *Argus ULSD Colonial 62*, que es de pago. Con Chuwis lo
+sustituye por la serie pública de la EIA para el mismo producto en el mismo mercado (ULSD spot de la Costa del Golfo de
+EE. UU.), multiplicada por una base **k = `r num(k)`** que sale de las dos únicas cifras de Argus que publicó el
+Gobierno: `r num(b$k7)` con el promedio de 7 cotizaciones del 25-nov y `r num(b$k120)` con el de 120 del 23-nov. Este
+informe se genera con el código del repositorio a partir de los archivos originales (con su sha256) y reproduce **al
+dígito** la serie diaria que publica Con Chuwis en los `r nrow(res$filas)` días hábiles desde el 19-sep
+(`r num(sum(cc$identicos), 0)` de `r num(sum(cc$dias), 0)` valores idénticos). Un error de 0,01 en k mueve el precio unos
+**`r num(dprecio_dk * 0.01, 2)` Bs/L**; el tamaño de la ventana (7, 100 o 120 cotizaciones) lo mueve mucho más.
+
+Corte de los datos: EIA hasta el `r fecha(res$eia$xls_hasta)` en la serie histórica y hasta el
+`r fecha(res$eia$diaria_hasta)` con los cierres diarios; BCB hasta el `r fecha(max(res$tco$fecha))`; cálculo al
+`r fecha(ultimo)`.
+
+# Qué se sustituye y por qué la EIA Golfo
+
+El DS 5716 (art. 3) toma como precio de referencia (PR) la cotización de **Argus ULSD Colonial 62** (*pipe fob cycle 1,
+Houston close*): diésel de ultra bajo azufre (ULSD, n.º 2, 15 ppm) que entra al oleoducto Colonial en la Costa del Golfo
+de EE. UU. Argus Media vende esas cotizaciones por suscripción: ni la ANH ni el Ministerio de Hidrocarburos las publican.
+
+La EIA (Administración de Información Energética de EE. UU.) publica gratis, cada día hábil, el
+**`r EIA_NOMBRES[["golfo"]]`** (serie `EER_EPD2DXL0_PF4_RGC_DPG`, con datos de Refinitiv/LSEG):
+
+- **El mismo producto**: ULSD n.º 2.
+- **El mismo mercado**: el spot de la Costa del Golfo, el hub donde nace el oleoducto Colonial y donde Argus evalúa su
+  Colonial 62.
+- **Lo que cambia**: la agencia que evalúa (Refinitiv frente a Argus), el ciclo del oleoducto y la ventana horaria de la
+  evaluación. Eso da una diferencia de nivel más o menos estable, que se corrige con una base k, y algo de ruido diario,
+  que en un promedio de 7 o más cotizaciones pesa poco.
+
+Hay alternativas y se descartaron: la **CME** (el *Gulf Coast ULSD (Argus) Up-Down*) liquida contra Argus, pero sus
+cierres diarios son precios de un swap mensual, no la evaluación diaria, y sus términos prohíben el acceso automático. El
+**Puerto de Nueva York** de la EIA (`EER_EPD2DXL0_PF4_Y35NY_DPG`) es otro mercado, más caro: aquí sirve de cota alta
+(sección 5).
+
+**Rezago.** El XLS histórico de la EIA sale con una semana de atraso. La página «Today in Energy — Daily Prices» de la
+EIA publica cada mañana el cierre del día hábil anterior de la misma serie, con 2 decimales. El XLS manda (3 decimales,
+revisado) y la página diaria solo rellena los días posteriores a su última fecha. En los
+`r nrow(merge(res$eia$diaria_golfo, res$eia$xls_golfo, by = "fecha"))` días en que hay de los dos, la página diaria es el
+XLS redondeado a 2 decimales, a medio centavo de dólar por galón como mucho (sección 6).
+
+# La base k: cómo se mide y cuánta incertidumbre tiene
+
+El Gobierno publicó el 30-nov-2026 dos promedios de Argus en una infografía del Ministerio de Hidrocarburos
+(`datos/gobierno/minhid_fb_20261130_1453_como-se-ajusta.jpg`):
+
+- **`r num(g[["promedio_7_al_25nov"]])` USD/L**: «promedio de las últimas 7 cotizaciones … al 25/11/2026». El cálculo de
+  un día usa las cotizaciones hasta el día anterior (DS 5716, art. 3; RM 177/2026), así que son las 7 cotizaciones hasta
+  el 24-nov.
+- **`r num(g[["pr_vigente_23nov"]])` USD/L**: el precio de referencia «marcado el 23/11 con el promedio de 120 días»,
+  el que dio el precio de 20,57 Bs/L. El 23-nov fue lunes: las cotizaciones llegan hasta el viernes 20-nov.
+
+Cada cifra, dividida por el promedio de la EIA Golfo en la misma ventana, da una base. k es su media:
+
+```{r}
+#| label: tabla-base
+t <- vb
+t$lectura <- c("7 cotizaciones hasta el 24-nov (central)",
+               "7 cotizaciones hasta el 25-nov (el 25 no tiene cierre: igual a la anterior)",
+               "120 cotizaciones hasta el 20-nov (central)",
+               "120 días calendario hasta el 22-nov",
+               "100 cotizaciones hasta el 20-nov (la ventana de la RAN 0048)")
+data.frame(
+  `Lectura` = t$lectura, `Argus (Gobierno), USD/L` = num(t$argus_usd_l),
+  `EIA Golfo, USD/L` = num(t$eia_usd_l), `Cotizaciones` = t$cotizaciones,
+  `Ventana` = paste(fecha(t$desde), "a", fecha(t$hasta)), `k = Argus / EIA` = num(t$k),
+  check.names = FALSE)
+```
+
+**k central = (`r num(b$k7)` + `r num(b$k120)`) / 2 = `r num(k)`.** Argus queda entre 1,6 y 2,5 % por debajo de la
+EIA Golfo. Las dos bases salen de ventanas muy distintas (una semana de noviembre y casi seis meses) y aun así difieren
+en menos de un punto (`r num(b$k120 - b$k7, 4)`): es lo que se espera de dos evaluaciones del mismo producto en el mismo
+hub.
+
+**¿Y si «120 días» eran días calendario?** Serían `r t$cotizaciones[4]` cotizaciones y la base, `r num(t$k[4])`: Argus
+estaría un `r pct(1 - t$k[4])` por debajo de la EIA en esa ventana y solo un `r pct(1 - b$k7)` en la de 7. Con 100
+cotizaciones (la RAN 0048), `r num(t$k[5])`. Esas lecturas obligan a que la diferencia entre dos evaluaciones del mismo
+producto salte entre 2,5 y 8 % de una ventana a otra; la lectura de 120 cotizaciones es la única que da dos bases
+coherentes entre sí. Por eso es la lectura central, y el rango de k que se prueba en la sección 4 va de
+`r num(b$k7)` a `r num(b$k120)`, con las otras dos lecturas como casos extremos.
+
+```{r}
+#| label: fig-base
+#| fig-cap: "EIA Golfo (USD/L) y las dos cifras de Argus que publicó el Gobierno, sobre sus ventanas. Las líneas punteadas son el promedio de la EIA en cada ventana."
+desde <- as.Date("2026-05-15")
+d <- golfo_l[golfo_l$fecha >= desde, ]
+seg <- data.frame(
+  serie = c("Argus (Gobierno)", "Argus (Gobierno)", "EIA, promedio", "EIA, promedio"),
+  x = c(b$b120$desde, b$b7$desde, b$b120$desde, b$b7$desde), xend = c(b$b120$hasta, b$b7$hasta, b$b120$hasta, b$b7$hasta),
+  y = c(b$b120$argus_usd_l, b$b7$argus_usd_l, b$b120$eia_usd_l, b$b7$eia_usd_l))
+ggplot(d, aes(fecha, valor)) +
+  geom_line(colour = pal[8], linewidth = 0.4) +
+  geom_segment(data = seg, aes(x = x, xend = xend, y = y, yend = y, colour = serie, linetype = serie),
+               linewidth = 1) +
+  scale_colour_manual(values = c("Argus (Gobierno)" = pal[1], "EIA, promedio" = pal[8]), name = NULL) +
+  scale_linetype_manual(values = c("Argus (Gobierno)" = "solid", "EIA, promedio" = "22"), name = NULL) +
+  annotate("text", x = b$b120$desde, y = b$b120$argus_usd_l, label = "120 cotizaciones: 1,0983", vjust = 1.6,
+           hjust = 0, size = 3.2, colour = pal[1]) +
+  annotate("text", x = b$b7$desde - 3, y = b$b7$argus_usd_l, label = "7: 0,9935", hjust = 1, size = 3.2,
+           colour = pal[1]) +
+  labs(x = NULL, y = "USD por litro", title = "La EIA Golfo frente a las dos cifras de Argus",
+       caption = "Fuente: EIA (con datos de Refinitiv); Ministerio de Hidrocarburos, 30-nov-2026.") +
+  eje_fecha + eje_y() + theme(legend.position = "top")
+```
+
+# La serie sustituta y la ventana
+
+El sustituto de Argus de cada día es `EIA Golfo (USD/galón) × k / 3,785411784`. La fórmula no usa el valor de un día
+sino un promedio: el Gobierno dice 7 cotizaciones (RM 177/2026 e infografía), la RAN ANH 0048/2026 dijo 100 (y la RAN
+0050 la reemplazó por «N» sin fijar N) y el precio de 20,57 se marcó, según el Gobierno, con 120. Con el mismo mercado,
+la ventana cambia mucho el resultado:
+
+```{r}
+#| label: fig-ventanas
+#| fig-cap: "Sustituto de Argus del día anterior a cada cálculo y sus promedios de 7, 100 y 120 cotizaciones (USD/L), días hábiles desde el 19-sep-2026."
+f <- res$filas
+largo <- rbind(
+  data.frame(fecha = f$fecha, serie = "Cotización del día anterior", valor = f$argus_sustituto_usd_l),
+  data.frame(fecha = f$fecha, serie = "Promedio de 7", valor = f$prom7_usd_l),
+  data.frame(fecha = f$fecha, serie = "Promedio de 100", valor = f$prom100_usd_l),
+  data.frame(fecha = f$fecha, serie = "Promedio de 120", valor = f$prom120_usd_l))
+largo$serie <- factor(largo$serie, levels = unique(largo$serie))
+ggplot(largo, aes(fecha, valor, colour = serie)) +
+  geom_line(aes(linewidth = serie == "Cotización del día anterior")) +
+  scale_linewidth_manual(values = c(`TRUE` = 0.4, `FALSE` = 1), guide = "none") +
+  scale_colour_manual(values = c(pal[8], pal[1], pal[2], pal[3]), name = NULL) +
+  labs(x = NULL, y = "USD por litro", title = "El mismo mercado, tres ventanas",
+       caption = sprintf("Sustituto: EIA Golfo × %s. Fuente: EIA; cálculo de Con Chuwis.", num(k))) +
+  eje_fecha + eje_y(2) + theme(legend.position = "top")
+```
+
+```{r}
+#| label: tabla-ventanas
+dias_clave <- as.Date(c("2026-09-19", "2026-11-23", "2026-11-25", format(ultimo)))
+x <- f[f$fecha %in% dias_clave, ]
+data.frame(`Cálculo` = fecha(x$fecha), `Cotizaciones hasta` = fecha(x$cotizacion_hasta),
+           `Del día anterior` = num(x$argus_sustituto_usd_l), `Promedio de 7` = num(x$prom7_usd_l),
+           `Promedio de 100` = num(x$prom100_usd_l), `Promedio de 120` = num(x$prom120_usd_l),
+           check.names = FALSE)
+```
+
+Con el sustituto, el promedio de 120 cotizaciones al 20-nov es `r num(f$prom120_usd_l[f$fecha == as.Date("2026-11-23")])`
+USD/L: es, por construcción, cercano al 1,0983 del Gobierno (de ahí sale k120). El de 7 al 24-nov es
+`r num(f$prom7_usd_l[f$fecha == as.Date("2026-11-25")])`, frente al 0,9935 del Gobierno. La rebaja del 25-nov se explica
+casi entera por el cambio de ventana, no por el mercado.
+
+# Sensibilidad del precio final
+
+El precio en el surtidor es `(redondeo4(PR + costos) × TC + márgenes) / 0,87`, con 2 decimales. Los costos son los del
+desglose del Ministerio del 30-nov (premio, flete e importación: `r num(c_pub)` USD/L; márgenes internos:
+`r num(m_bs, 2)` Bs/L) y el TC, el promedio de 7 días (con 100 cotizaciones, el del periodo, como decía la RAN 0048).
+
+**A k.** Con el promedio de 7 al `r fecha(ultimo)` (`r num(fila_hoy$prom7_usd_l)` USD/L) y el TC de
+`r num(fila_hoy$tc_7dias, 2)`, cada 0,01 de k mueve el precio en **`r num(dprecio_dk * 0.01, 3)` Bs/L**. Todo el rango
+central de k (de `r num(b$k7)` a `r num(b$k120)`) cabe en `r num(dprecio_dk * (b$k120 - b$k7), 2)` Bs/L.
+
+```{r}
+#| label: tabla-sensibilidad
+lecturas <- list(
+  "k7 (solo la cifra de 7)" = con_k(b$k7),
+  "k central" = con_k(k),
+  "k120 (solo la cifra de 120)" = con_k(b$k120),
+  "k con 120 días calendario" = con_k(vb$k[4]),
+  "k con 100 cotizaciones" = con_k(vb$k[5]),
+  "EIA Golfo sin ajustar (k = 1)" = golfo_l,
+  "Nueva York sin ajustar (cota alta)" = nyh_l)
+ventanas <- list(`7 cotizaciones` = c(7, "dias7"), `100 cotizaciones` = c(100, "periodo"),
+                 `120 cotizaciones` = c(120, "dias7"))
+tabla_sens <- function(calc) {
+  out <- data.frame(`Referencia` = names(lecturas), check.names = FALSE)
+  for (v in names(ventanas)) {
+    out[[v]] <- vapply(lecturas, function(s) precio_en(s, calc, as.integer(ventanas[[v]][1]), ventanas[[v]][2]),
+                       numeric(1))
+  }
+  out
+}
+s25 <- tabla_sens(as.Date("2026-11-25"))
+shoy <- tabla_sens(ultimo)
+fmt <- function(t) { for (j in 2:ncol(t)) t[[j]] <- num(t[[j]], 2); t }
+knitr::kable(fmt(s25), caption = "Precio que da la fórmula (Bs/L) en el cálculo del 25-nov-2026, sin banda, según la referencia y la ventana. El Gobierno fijó 18,86.")
+```
+
+```{r}
+#| label: tabla-sensibilidad-hoy
+knitr::kable(fmt(shoy), caption = sprintf("Lo mismo en el cálculo del %s.", fecha(ultimo)))
+```
+
+**A la ventana.** En el cálculo del 25-nov, pasar de 7 a 120 cotizaciones cambia el precio en
+`r num(s25[2, 4] - s25[2, 2], 2)` Bs/L con la k central; todo el rango de k, en
+`r num(max(s25[1:3, 2]) - min(s25[1:3, 2]), 2)` Bs/L con 7. La incertidumbre del sustituto es chica frente a la
+decisión de qué ventana usar.
+
+```{r}
+#| label: fig-rango-k
+#| fig-cap: "Precio que da la fórmula con la regla de 7 cotizaciones, la banda de ±5 % y los costos del 30-nov: con la k central y con todo el rango de k medido (k7 a k120). En naranja, el precio oficial."
+sim <- function(kk) simular(REGLAS$g7, con_k(kk), res$tco, res$filas$fecha, m_bs, c_usd = c_pub)$filas$precio
+rk <- data.frame(fecha = res$filas$fecha, central = res$filas$precio_formula, a = sim(b$k7), b = sim(b$k120))
+rk$fin <- c(rk$fecha[-1], rk$fecha[nrow(rk)] + 1)   # el precio de un día rige hasta el siguiente día hábil
+of <- ref[ref$fecha <= ultimo, c("fecha", "precio_oficial")]
+ggplot(rk, aes(fecha)) +
+  geom_rect(aes(xmin = fecha, xmax = fin, ymin = pmin(a, b) - 0.02, ymax = pmax(a, b) + 0.02), fill = pal[1],
+            alpha = 0.2) +
+  geom_step(aes(y = central, colour = "Fórmula, k central"), linewidth = 1) +
+  geom_step(data = of, aes(y = precio_oficial, colour = "Precio oficial (ANH)"), linewidth = 1) +
+  scale_colour_manual(values = c("Fórmula, k central" = pal[1], "Precio oficial (ANH)" = "#d9822b"), name = NULL) +
+  labs(x = NULL, y = "Bs por litro", title = "El rango de k cabe en unos centavos",
+       caption = "Banda sombreada: de k7 a k120. Precio oficial: ANH. Fórmula: cálculo de Con Chuwis.") +
+  eje_fecha + eje_y(0) + theme(legend.position = "top")
+```
+
+# La cota alta: Nueva York
+
+El Puerto de Nueva York es otro mercado (el destino del oleoducto Colonial, con el flete dentro) y su ULSD es más caro.
+En las mismas ventanas, queda un
+`r pct(promedio_ultimas(nyh_l, as.Date("2026-11-20"), 120)$promedio / g[["pr_vigente_23nov"]] - 1)` (120 cotizaciones) y
+un `r pct(promedio_ultimas(nyh_l, as.Date("2026-11-24"), 7)$promedio / g[["promedio_7_al_25nov"]] - 1)` (7) por encima
+de las cifras de Argus del Gobierno. Sin ajustar, sirve para acotar por arriba: con Nueva York, la fórmula del
+`r fecha(ultimo)` daría `r num(shoy[7, 2], 2)` Bs/L con 7 cotizaciones, frente a `r num(shoy[2, 2], 2)` con el
+sustituto central.
+
+```{r}
+#| label: fig-nyh
+#| fig-cap: "Nueva York sobre la Costa del Golfo (EIA, mismo día), promedio móvil de 20 cotizaciones."
+m <- merge(golfo_l, nyh_l, by = "fecha", suffixes = c("_g", "_n"))
+m <- m[m$fecha >= as.Date("2025-01-01"), ]
+m$ratio <- m$valor_n / m$valor_g - 1
+m$movil <- stats::filter(m$ratio, rep(1 / 20, 20), sides = 1)
+ggplot(m, aes(fecha)) +
+  geom_line(aes(y = ratio), colour = pal[8], linewidth = 0.3) +
+  geom_line(aes(y = movil), colour = pal[3], linewidth = 1) +
+  geom_hline(yintercept = 0, linewidth = 0.3) +
+  scale_y_continuous(labels = function(x) paste0(num(100 * x, 0), " %")) +
+  scale_x_date(date_labels = "%b %Y", expand = expansion(mult = c(0.01, 0.04))) +
+  labs(x = NULL, y = NULL, title = "Nueva York, más caro que el Golfo",
+       caption = "Fuente: EIA, ULSD spot (con datos de Refinitiv).")
+```
+
+# Reproducibilidad: concordancia con la serie publicada
+
+Con Chuwis publica cada día hábil esta serie (`datos/referencia/serie_publicada.csv`). El código de este repositorio
+la calcula de nuevo desde los archivos originales y la compara con la publicada
+(`r if (cr$iguales) "los archivos originales son exactamente los mismos con que se calculó" else "**ojo: los archivos originales ya no son los de la serie publicada**"`).
+
+**Tolerancia declarada:** media unidad de la última cifra publicada (0,00005 USD/L y Bs/USD; 0,005 Bs/L y puntos
+porcentuales). **Resultado:** `r if (all(cc$ok)) "todas las columnas dentro de la tolerancia" else "hay columnas fuera de la tolerancia"`
+y `r num(sum(cc$identicos), 0)` de `r num(sum(cc$dias), 0)` valores **idénticos** (diferencia 0).
+
+```{r}
+#| label: tabla-concordancia
+data.frame(Columna = cc$columna, `Días` = cc$dias, `Idénticos` = cc$identicos,
+           `Diferencia máxima` = ifelse(is.na(cc$max_dif), "", format(cc$max_dif, scientific = FALSE, decimal.mark = ",")),
+           Tolerancia = format(cc$tolerancia, scientific = FALSE, decimal.mark = ","), `Pasa` = ifelse(cc$ok, "sí", "NO"),
+           check.names = FALSE)
+```
+
+```{r}
+#| label: ablaciones
+ablar <- function(expr) {
+  r <- eval(expr)
+  c2 <- concordancia(r$filas, ref)
+  c(columnas = sum(c2$identicos < c2$dias), valores = sum(c2$dias - c2$identicos))
+}
+# Se cambia una pieza a la vez en el entorno donde viven las funciones (source() las deja en globalenv).
+con_cambio <- function(nombre, valor, expr) {
+  orig <- get(nombre, envir = globalenv())
+  assign(nombre, valor, envir = globalenv())
+  on.exit(assign(nombre, orig, envir = globalenv()))
+  ablar(expr)
+}
+a_round <- con_cambio("redondear", function(x, decimales) round(x, decimales), quote(calcular("datos/crudo", ultimo)))
+a_sum <- con_cambio("suma", function(x) sum(x), quote(calcular("datos/crudo", ultimo)))
+a_xls <- ablar(quote(calcular("datos/crudo", ultimo, con_diaria = FALSE)))
+sin_diaria <- calcular("datos/crudo", ultimo, con_diaria = FALSE)$filas
+dx <- merge(res$eia$diaria_golfo, res$eia$xls_golfo, by = "fecha", suffixes = c("_diaria", "_xls"))
+empates <- sum(abs(dx$valor_diaria - dx$valor_xls) > 0.0049)
+```
+
+**Qué decisiones importan para cuadrar.** Se probó a cambiar, una por una, las elecciones finas de la réplica:
+
+- **Redondeo.** El decreto redondea a 4 y 2 decimales «a mano» (mitad hacia arriba, sobre el decimal). Con el
+  `round()` de R (mitad al par, sobre el binario) cambian `r a_round[["valores"]]` valores: en este periodo ningún
+  resultado cae justo en un empate.
+- **Suma.** Sumar de izquierda a derecha (como Python) o con la `sum()` de R (precisión extendida): cambian
+  `r a_sum[["valores"]]` valores.
+- **Cierres diarios.** Sin la página diaria de la EIA (solo el XLS, con una semana de rezago) cambian
+  `r a_xls[["valores"]]` valores en `r a_xls[["columnas"]]` columnas: el cálculo del `r fecha(ultimo)` usaría las
+  cotizaciones hasta el `r fecha(sin_diaria$cotizacion_hasta[nrow(sin_diaria)])` en vez de hasta el
+  `r fecha(fila_hoy$cotizacion_hasta)`. Es la única elección que mueve el resultado, y solo en el último día de cálculo.
+- **Calendario.** Los días de cálculo son los hábiles de Bolivia (sin el 2-nov, Todos Santos); las cotizaciones, los
+  días con dato de la EIA. En los archivos originales no hay cierres del 25 ni del 27-nov: la serie histórica llega al 24 y la página
+  diaria de esos días no quedó archivada (el 26 fue feriado en EE. UU.).
+
+**Dos observaciones sobre los datos.**
+
+1. **El TC de 7 días del 25-nov.** Con el TCO del BCB, el promedio de los 7 días calendario anteriores al cálculo
+   (18 al 24-nov) es
+   `r num(tc_promedio_dias(res$tco, as.Date("2026-11-25")), 4)`. El 11,75 de la infografía sale, por ejemplo, con los 7
+   días hábiles que terminan el mismo 25-nov
+   (`r num(tc_promedio_fechas(res$tco, utils::tail(habiles(as.Date("2026-11-05"), as.Date("2026-11-25")), 7)), 4)`).
+   No toca al sustituto ni a k; en el precio son menos de 2 centavos.
+2. **La página diaria redondea un valor más fino que el XLS.** En `r empates` de los `r nrow(dx)` días del Golfo el XLS termina en 5 a la milésima (por ejemplo, 4,285) y la página diaria a veces sube (4,29) y a
+   veces baja (4,63 para 4,635). La diferencia nunca pasa de medio centavo por galón (0,0013 USD/L): coinciden, pero no
+   «redondeando el XLS».
+
+# Limitaciones
+
+- **Argus es cerrado.** k se mide con dos cifras, de dos ventanas y de una sola fuente (una infografía): no hay forma
+  pública de saber si la base cambia con el tiempo. Un mes de Argus real (o la liquidación mensual del *Gulf Coast ULSD
+  (Argus) Up-Down* de la CME más el promedio de *heating oil* de la EIA, a mano) daría un punto más.
+- **La lectura de «120 días».** Si eran días calendario, k sería `r num(vb$k[4])` y no `r num(k)`
+  (sección 2): el precio con 7 cotizaciones del `r fecha(ultimo)` bajaría a `r num(shoy[4, 2], 2)` Bs/L.
+- **Rezago.** La EIA publica el cierre del día hábil anterior a la mañana siguiente; si la página diaria falla, el
+  cálculo vuelve al XLS, una semana atrás.
+- **Los costos y la ventana no son públicos día a día.** Este informe mide el sustituto; el premio, el flete y la
+  ventana que usa la ANH en cada cálculo (las resoluciones del 20,57 y del 18,86 no se publicaron) son otra fuente de
+  diferencia, mayor que la del sustituto.
+
+# Cómo verificarlo
+
+1. Clona el repositorio ([github.com/con-chuwis/diesel-argus-sustituto](https://github.com/con-chuwis/diesel-argus-sustituto)) y corre `Rscript run.R --sin-red` (o `Rscript run.R` para bajar los datos de nuevo de la EIA y
+   del BCB). El script comprueba el sha256 de cada archivo original contra `datos/crudo/fuentes.csv`.
+2. Las dos cifras de Argus y el desglose de costos están en `datos/gobierno/cifras.csv`, con la captura de cada
+   infografía y su sha256 en `datos/gobierno/fuentes.csv`.
+3. Las series de la EIA se pueden bajar a mano:
+   [Costa del Golfo](`r eia_pagina(EIA_SERIES[["golfo"]])`) y
+   [Nueva York](`r eia_pagina(EIA_SERIES[["nyh"]])`); el TCO, en la
+   [página del BCB](`r TCO_PAGINA`).
+4. Con una hoja de cálculo: promedio de las 7 cotizaciones del Golfo del 16 al 24-nov (USD/galón), dividido por
+   3,785411784, da `r num(b$b7$eia_usd_l)` USD/L; 0,9935 entre eso da `r num(b$k7)`. Lo mismo con las 120 cotizaciones
+   del 3-jun al 20-nov y 1,0983 da `r num(b$k120)`.
+5. Las salidas quedan en `salida/`: `formula_diaria.csv` (una fila por día de cálculo, con las columnas de la serie publicada),
+   `serie_sustituta.csv` (una fila por cotización), `base_k.csv` y `concordancia.csv`.

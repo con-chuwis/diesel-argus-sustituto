@@ -1,0 +1,13 @@
+Informe, textos y datos derivados
+Copyright (c) 2026 Con Chuwis – Lab TecnoSocial
+
+El informe (informe/ y docs/), los textos de este repositorio y los datos que produce el
+código (salida/, datos/referencia/ y datos/gobierno/cifras.csv) se publican bajo la
+licencia Creative Commons Atribución 4.0 Internacional (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/deed.es
+
+Atribución sugerida: «Con Chuwis, El sustituto de Argus en la fórmula del diésel (2026)».
+
+Los archivos originales de datos/crudo/ y las capturas de datos/gobierno/ conservan los
+términos de sus fuentes: EIA (precios spot de Refinitiv/LSEG), Banco Central de Bolivia y
+Ministerio de Hidrocarburos y Energías de Bolivia.

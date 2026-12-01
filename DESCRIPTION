@@ -1,0 +1,27 @@
+Package: dieselargussustituto
+Type: Project
+Title: Sustituto Reproducible de Argus ULSD Colonial 62 para la Fórmula del Diésel en Bolivia
+Version: 0.1.0
+Description: Baja las series públicas de la EIA (ULSD spot de la Costa del Golfo y de
+    Nueva York) y el tipo de cambio oficial del BCB, mide la base Argus/EIA con las dos
+    cifras de Argus que publicó el Gobierno de Bolivia, calcula la serie sustituta y sus
+    promedios de 7, 100 y 120 cotizaciones, la compara con la serie que publica Con
+    Chuwis y genera el informe de metodología. No es un paquete: es un proyecto con un
+    punto de entrada (run.R); este archivo solo declara las dependencias.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Language: es
+Depends: R (>= 4.1.0)
+Imports:
+    curl,
+    digest,
+    ggplot2,
+    jsonlite,
+    knitr,
+    ragg,
+    readxl,
+    rmarkdown,
+    testthat
+Suggests:
+    renv
+SystemRequirements: Quarto (>= 1.4) para renderizar el informe

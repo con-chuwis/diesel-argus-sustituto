@@ -1,0 +1,13 @@
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.DS_Store
+renv/library/
+renv/staging/
+renv/local/
+informe/metodologia_files/
+informe/*.rmarkdown
+informe/.quarto/
+.quarto/
+*.Rcheck/

@@ -1,0 +1,15 @@
+clave,valor,unidad,que_es,fuente,evidencia
+promedio_7_al_25nov,0.9935,USD/L,"Promedio de las últimas 7 cotizaciones Argus «al 25/11/2026» (cálculo del 25-nov, cotizaciones hasta el 24-nov)","Ministerio de Hidrocarburos y Energías, infografía «¿Cómo se ajusta el precio del diésel?», Facebook, 30-nov-2026 14:53 (reproducida por la Vicepresidencia a las 22:00)",minhid_fb_20261130_1453_como-se-ajusta.jpg
+pr_vigente_23nov,1.0983,USD/L,"PR vigente «marcado el 23/11 con el promedio de 120 días (20,57 Bs/L)»",idem,minhid_fb_20261130_1453_como-se-ajusta.jpg
+variacion_25nov,-9.5,%,"Variación del promedio de 7 frente al PR vigente («Bajó −9,5 %»)",idem,minhid_fb_20261130_1453_como-se-ajusta.jpg
+precio_25nov,18.86,Bs/L,"Nuevo precio en el surtidor",idem,minhid_fb_20261130_1453_como-se-ajusta.jpg
+tc_7dias_25nov,11.75,Bs/USD,"TC promedio de 7 días usado para el 18,86",idem,minhid_fb_20261130_1453_como-se-ajusta.jpg
+precio_internacional,11.67,Bs/L,"Cotización Argus, promedio de 7 días, en Bs/L","Ministerio de Hidrocarburos y Energías, «Desglose de las variables que conforman el precio final del diésel», Facebook, 30-nov-2026 16:26",minhid_fb_20261130_1626_desglose.jpg
+premio,1.96,Bs/L,"Recargo del proveedor sobre la cotización",idem,minhid_fb_20261130_1626_desglose.jpg
+flete,1.62,Bs/L,"Transporte desde el puerto o la refinería de origen hasta Bolivia",idem,minhid_fb_20261130_1626_desglose.jpg
+costos_importacion,0.36,Bs/L,"Financiamiento, almacenaje antes de la terminal, aduana, logística e inspección",idem,minhid_fb_20261130_1626_desglose.jpg
+almacenaje,0.08,Bs/L,"Recepción, guarda y despacho en las plantas del país",idem,minhid_fb_20261130_1626_desglose.jpg
+mayorista,0.15,Bs/L,"Venta al por mayor y entrega a las estaciones",idem,minhid_fb_20261130_1626_desglose.jpg
+estacion_servicio,0.57,Bs/L,"Atención en el surtidor",idem,minhid_fb_20261130_1626_desglose.jpg
+impuestos,2.45,Bs/L,"IVA: el 13 % del precio final",idem,minhid_fb_20261130_1626_desglose.jpg
+precio_final,18.86,Bs/L,"Suma de los componentes",idem,minhid_fb_20261130_1626_desglose.jpg
