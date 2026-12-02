@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Punto de entrada: baja las fuentes, verifica los archivos originales, calcula la serie sustituta de Argus, la compara
-# con la serie publicada y renderiza el informe de metodología (docs/index.html).
+# con la serie publicada y renderiza el informe de metodología (informe/metodologia.html).
 #
 #   Rscript run.R                      # con red: baja EIA (XLS + cierre diario) y BCB, y todo lo demás
 #   Rscript run.R --sin-red            # solo con los crudos versionados en datos/crudo/
@@ -69,8 +69,6 @@ if (!"--sin-informe" %in% args) {
   Sys.setenv(SUSTITUTO_HOY = format(hoy))
   st <- system2("quarto", c("render", "informe/metodologia.qmd", "--quiet"))
   if (st != 0) stop("quarto render falló")
-  dir.create("docs", showWarnings = FALSE)
-  file.rename("informe/metodologia.html", "docs/index.html")
-  message("  docs/index.html")
+  message("  informe/metodologia.html")
 }
 message("Listo.")

@@ -4,7 +4,7 @@ Metodología reproducible, en R, del **sustituto de Argus ULSD Colonial 62** que
 fórmula del precio del diésel en Bolivia (DS 5716, con los DS 5741 y 5764 y la RM 177/2026 del Ministerio de
 Hidrocarburos y Energías).
 
-**Informe:** <https://con-chuwis.github.io/diesel-argus-sustituto/>
+**Informe:** [`informe/metodologia.html`](informe/metodologia.html) (descárgalo o clona el repositorio y ábrelo en el navegador).
 
 Argus es de pago y sus cotizaciones no se publican. Con Chuwis las sustituye por la serie pública de la EIA para el
 mismo producto en el mismo mercado, el **ULSD spot de la Costa del Golfo de EE. UU.** (`EER_EPD2DXL0_PF4_RGC_DPG`),
@@ -39,7 +39,7 @@ Rscript -e 'testthat::test_dir("tests/testthat")'   # pruebas (sin red)
 
 Opciones de `run.R`: `--sin-red`, `--hoy AAAA-MM-DD` (otro corte; por omisión, hoy en La Paz), `--sin-informe` e
 `--historico DESDE HASTA` (recupera cierres diarios de la EIA desde la Wayback Machine). El informe se escribe en
-`docs/index.html`, que es la página publicada.
+`informe/metodologia.html`.
 
 ## Qué hay
 
@@ -56,7 +56,7 @@ Opciones de `run.R`: `--sin-red`, `--hoy AAAA-MM-DD` (otro corte; por omisión, 
 | `datos/gobierno/` | Las cifras del Gobierno (`cifras.csv`) y las dos infografías, con su sha256 (`fuentes.csv`) |
 | `datos/referencia/` | La serie que publica Con Chuwis (`serie_publicada.csv`) y el sha256 de los archivos originales con que se calculó (`crudos.csv`) |
 | `salida/` | `formula_diaria.csv` (una fila por día de cálculo), `serie_sustituta.csv` (una por cotización), `base_k.csv`, `concordancia.csv` |
-| `informe/metodologia.qmd` | El informe (fuente); `docs/index.html`, su versión renderizada |
+| `informe/metodologia.qmd` | El informe (fuente) y `informe/metodologia.html`, su versión renderizada |
 | `tests/testthat/` | Pruebas: descargas y manifiesto, fórmula, fuentes, base k y concordancia |
 
 ## Concordancia
